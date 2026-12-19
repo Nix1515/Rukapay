@@ -94,7 +94,7 @@ app.post('/api/initiate-payment', async (req, res) => {
     });
 
     const rukaResponse = await axios.post(
-      `${process.env.RUKAPAY_API_URL}/gateway/process-transfer`,
+      `${process.env.RUKAPAY_API_URL}/process-transfer`,
       {
         transactionMode: 'PARTNER_COLLECT_MNO',
         amount: planInfo.ugx,
