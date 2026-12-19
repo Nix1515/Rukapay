@@ -190,7 +190,7 @@ app.post('/api/rukapay-webhook', async (req, res) => {
       try {
         const payoutPhone = normalizeUgPhone(process.env.PARTNER_PAYOUT_PHONE);
         await axios.post(
-          `${process.env.RUKAPAY_API_URL}/gateway/process-transfer`,
+          `${process.env.RUKAPAY_API_URL}/process-transfer`,
           {
             transactionMode: 'PARTNER_SEND_MNO',
             amount: foundPayment.ugxAmount,
