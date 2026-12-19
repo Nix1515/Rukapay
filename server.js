@@ -27,6 +27,9 @@ app.use(
 
 // Normal JSON parser for all other routes
 app.use(express.json());
+app.get('/', (req, res) =>
+
+res.sendFile(__dirname + '/index.html'));
 
 // Server-side USD -> UGX conversion (UI stays in USD)
 const EXCHANGE_RATES = {
