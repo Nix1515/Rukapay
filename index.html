@@ -596,17 +596,19 @@
       btn.innerText = 'Sending Mobile Money prompt...';
 
       try {
-        const res = await fetch(`${BACKEND_URL}/api/initiate-payment`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            uid: currentUid,
-            plan: currentUserPlan,
-            phone: sender,
-            contactName: contact,
-            method
-          })
-        });
+        
+        const res = await fetch(`${BACKEND_URL}/initiate-payment`, {
+  method: 'POST',
+   headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    uid: currentUid,
+    plan: currentUserPlan,
+    phone: sender,
+    contactName: contact,
+    method
+  })
+});
+
 
         const data = await res.json();
         if (!res.ok || data.status !== 'success') {
