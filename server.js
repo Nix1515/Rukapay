@@ -1,8 +1,5 @@
-
-
 const express = require('express');
 const cors = require('cors');
-const crypto = require('crypto');
 const admin = require('firebase-admin');
 const axios = require('axios');
 require('dotenv').config();
@@ -18,18 +15,11 @@ const db = admin.database();
 const app = express();
 
 app.use(cors());
-
-// Capture raw bytes ONLY on the webhook route so HMAC verification matches exact wire payload
-app.use(
-  '/api/rukapay-webhook',
-  express.raw({ type: 'application/json', limit: '1mb' })
-);
-
-// Normal JSON parser for all other routes
 app.use(express.json());
 app.get('/', (req, res) =>
 
 res.sendFile(__dirname + '/index.html'));
+
 
 // Server-side USD -> UGX conversion (UI stays in USD)
 const EXCHANGE_RATES = {
@@ -54,78 +44,6 @@ function detectMno(phone256) {
     return 'MTN';
   }
   return 'AIRTEL';
-}
-
-function safeTimingEqualHex(expectedHex, receivedHeader) {
-  if (!receivedHeader || typeof receivedHeader !== 'string') return false;
-  const cleaned = receivedHeader.replace(/^sha256=/i, '').trim();
-  if (!/^[0-9a-fA-F]+$/.test(cleaned)) return false;
-
-  const expectedBuf = Buffer.from(expectedHex, 'hex');
-  const receivedBuf = Buffer.from(cleaned.toLowerCase(), 'hex');
-  if (expectedBuf.length !== receivedBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, receivedBuf);
-}
-
-function verifyRukaPaySignature(req, rawBodyBuffer) {
-  const mode = (process.env.WEBHOOK_VERIFY_MODE || 'strict').toLowerCase();
-  if (mode === 'off') return { ok: true, reason: 'disabled' };
-
-  const secret = process.env.RUKAPAY_WEBHOOK_SECRET;
-  const sigHeader =
-    req.get('x-rukapay-signature') ||
-    req.get('x-signature') ||
-    req.get('x-webhook-signature');
-
-  if (!secret) {
-    if (mode === 'lenient') return { ok: true, reason: 'missing_secret_lenient' };
-    return { ok: false, reason: 'missing_webhook_secret' };
-  }
-
-  if (!sigHeader) {
-    if (mode === 'lenient') return { ok: true, reason: 'missing_header_lenient' };
-    return { ok: false, reason: 'missing_signature_header' };
-  }
-
-  // Optional replay-window check when a timestamp header is supplied
-  const tsHeader = req.get('x-rukapay-timestamp') || req.get('x-timestamp');
-  const maxAgeSec = Number(process.env.WEBHOOK_MAX_AGE_SECONDS || 300);
-  let signedPayload = rawBodyBuffer;
-
-  if (tsHeader) {
-    const parsedTs = Number(tsHeader);
-    const tsSec = Number.isFinite(parsedTs)
-      ? (parsedTs > 1e12 ? Math.floor(parsedTs / 1000) : parsedTs)
-      : Math.floor(Date.parse(tsHeader) / 1000);
-
-    if (!Number.isFinite(tsSec)) {
-      return { ok: false, reason: 'invalid_timestamp' };
-    }
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (Math.abs(nowSec - tsSec) > maxAgeSec) {
-      return { ok: false, reason: 'stale_timestamp' };
-    }
-    signedPayload = Buffer.concat([
-      Buffer.from(`${tsHeader}.`, 'utf8'),
-      rawBodyBuffer
-    ]);
-  }
-
-  const digestHex = crypto
-    .createHmac('sha256', secret)
-    .update(signedPayload)
-    .digest('hex');
-
-  const rawDigestHex = crypto
-    .createHmac('sha256', secret)
-    .update(rawBodyBuffer)
-    .digest('hex');
-
-  const valid =
-    safeTimingEqualHex(digestHex, sigHeader) ||
-    safeTimingEqualHex(rawDigestHex, sigHeader);
-
-  return valid ? { ok: true, reason: 'verified' } : { ok: false, reason: 'mismatch' };
 }
 
 // 1. Initiate Mobile Money Collection
@@ -162,14 +80,6 @@ app.post('/api/initiate-payment', async (req, res) => {
       phone: formattedPhone,
       status: 'pending',
       date: new Date().toISOString()
-    });
-
-    // Index lookup by partnerReference for O(1) webhook matching
-    await db.ref(`paymentIndex/${partnerReference}`).set({
-      uid,
-      paymentKey: paymentId,
-      plan: planKey,
-      ugxAmount: planInfo.ugx
     });
 
     await db.ref(`users/${uid}`).update({
@@ -215,94 +125,42 @@ app.post('/api/initiate-payment', async (req, res) => {
   }
 });
 
-// 2. RukaPay Webhook -> Verify Signature + Idempotent Activation + Safe Payout
+// 2. RukaPay Webhook -> Activate Account + Route Payout
 app.post('/api/rukapay-webhook', async (req, res) => {
-  const rawBody = Buffer.isBuffer(req.body)
-    ? req.body
-    : Buffer.from(JSON.stringify(req.body || {}), 'utf8');
-
-  const sigCheck = verifyRukaPaySignature(req, rawBody);
-  if (!sigCheck.ok) {
-    console.warn('Webhook rejected:', sigCheck.reason);
-    return res.status(401).send('Invalid webhook signature');
-  }
-
-  let payload;
-  try {
-    payload = JSON.parse(rawBody.toString('utf8'));
-  } catch (parseErr) {
-    return res.status(400).send('Invalid JSON payload');
-  }
-
-  const {
-    eventId,
-    transactionStatus,
-    partnerReference,
-    transactionId
-  } = payload || {};
+  const { transactionStatus, partnerReference, transactionId } = req.body;
 
   if (transactionStatus !== 'SUCCESS' || !partnerReference) {
     return res.status(200).send('Event acknowledged');
   }
 
-  const eventKey = eventId || transactionId || `${partnerReference}:SUCCESS`;
-  const ledgerRef = db.ref(`webhookEvents/${eventKey}`);
-
   try {
-    // Atomic idempotency claim so concurrent retries never double-process
-    const claimResult = await ledgerRef.transaction((current) => {
-      if (current !== null) return; // abort: already claimed/processed
-      return {
-        status: 'processing',
-        partnerReference,
-        transactionId: transactionId || null,
-        claimedAt: new Date().toISOString()
-      };
+    const usersSnapshot = await db.ref('users').once('value');
+    let targetUid = null;
+    let foundPaymentKey = null;
+    let foundPayment = null;
+
+    usersSnapshot.forEach((userSnap) => {
+      const userData = userSnap.val() || {};
+      const payments = userData.payments || {};
+
+      Object.keys(payments).forEach((key) => {
+        const pay = payments[key];
+        if (
+          pay.partnerReference === partnerReference ||
+          `PARTNER-${pay.id}` === partnerReference
+        ) {
+          targetUid = userSnap.key;
+          foundPaymentKey = key;
+          foundPayment = pay;
+        }
+      });
     });
 
-    if (!claimResult.committed) {
-      return res.status(200).send('Duplicate webhook ignored');
-    }
-
-    // Fast lookup via index, with fallback scan for older records
-    let indexData = (await db.ref(`paymentIndex/${partnerReference}`).once('value')).val();
-    let targetUid = indexData?.uid || null;
-    let foundPaymentKey = indexData?.paymentKey || null;
-
-    if (!targetUid || !foundPaymentKey) {
-      const usersSnapshot = await db.ref('users').once('value');
-      usersSnapshot.forEach((userSnap) => {
-        const payments = (userSnap.val() || {}).payments || {};
-        Object.keys(payments).forEach((key) => {
-          const pay = payments[key];
-          if (
-            pay.partnerReference === partnerReference ||
-            `PARTNER-${pay.id}` === partnerReference
-          ) {
-            targetUid = userSnap.key;
-            foundPaymentKey = key;
-          }
-        });
-      });
-    }
-
-    if (!targetUid || !foundPaymentKey) {
-      await ledgerRef.update({ status: 'unmatched', updatedAt: new Date().toISOString() });
+    if (!targetUid || !foundPaymentKey || !foundPayment) {
       return res.status(200).send('Payment record not found');
     }
 
-    const paymentSnap = await db
-      .ref(`users/${targetUid}/payments/${foundPaymentKey}`)
-      .once('value');
-    const foundPayment = paymentSnap.val();
-
-    if (!foundPayment) {
-      await ledgerRef.update({ status: 'missing_payment', updatedAt: new Date().toISOString() });
-      return res.status(200).send('Payment missing');
-    }
-
     if (foundPayment.status === 'active') {
-      await ledgerRef.update({ status: 'already_active', updatedAt: new Date().toISOString() });
       return res.status(200).send('Already processed');
     }
 
@@ -323,14 +181,8 @@ app.post('/api/rukapay-webhook', async (req, res) => {
       updatedAt: now.toISOString()
     });
 
-    // Claim payout slot once per partnerReference so retries never double-pay
-    const payoutRef = db.ref(`payouts/${partnerReference}`);
-    const payoutClaim = await payoutRef.transaction((current) => {
-      if (current !== null) return;
-      return { status: 'initiated', createdAt: new Date().toISOString() };
-    });
-
-    if (payoutClaim.committed && process.env.PARTNER_PAYOUT_PHONE) {
+    // Forward collected UGX to your specified payout number
+    if (process.env.PARTNER_PAYOUT_PHONE) {
       try {
         const payoutPhone = normalizeUgPhone(process.env.PARTNER_PAYOUT_PHONE);
         await axios.post(
@@ -351,24 +203,14 @@ app.post('/api/rukapay-webhook', async (req, res) => {
             }
           }
         );
-        await payoutRef.update({ status: 'sent', sentAt: new Date().toISOString() });
       } catch (payoutErr) {
         console.error('Auto-payout failed:', payoutErr.response?.data || payoutErr.message);
-        await payoutRef.update({ status: 'failed', updatedAt: new Date().toISOString() });
       }
     }
-
-    await ledgerRef.update({
-      status: 'completed',
-      uid: targetUid,
-      paymentKey: foundPaymentKey,
-      completedAt: new Date().toISOString()
-    });
 
     return res.status(200).send('Webhook processed');
   } catch (err) {
     console.error('Webhook error:', err);
-    await ledgerRef.update({ status: 'error', updatedAt: new Date().toISOString() }).catch(() => {});
     return res.status(500).send('Internal server error');
   }
 });
