@@ -140,7 +140,7 @@ app.get('/health', (req, res) => {
   res.json({ ok: true, service: 'obipay-backend' });
 });
 
-app.post('/initiate-payment', async (req, res) => {
+app.post('/api/initiate-payment', async (req, res) => {
   const { uid, plan, phone, contactName, method, currency = 'UGX' } = req.body;
   const prices = { pro: 50, bronze: 100, platinum: 250 };
   const amount = prices[String(plan || 'bronze').toLowerCase()] || 100;
