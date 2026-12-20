@@ -5,8 +5,8 @@ const cors = require('cors');
 const axios = require('axios');
 const admin = require('firebase-admin');
 
-app.use(cors());
 const app = express();
+app.use(cors());
 const PORT = process.env.PORT || 3000;
 app.get('/', (req, res) =>
 
