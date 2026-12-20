@@ -487,8 +487,8 @@
   </div>
 
   <script>
-    const BACKEND_URL = 'https://rukapay.onrender.com';
-
+    const BACKEND_URL = 'https://rukapay.onrender.com/api/';
+/
     let currentUserPlan = 'bronze';
     let currentAccounts = {};
     let toastTimeout = null;
@@ -597,7 +597,7 @@
 
       try {
         
-        const res = await fetch(`${BACKEND_URL}/api/initiate-payment`, {
+        const res = await fetch(`${BACKEND_URL}/initiate-payment`, {
   method: 'POST',
    headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
