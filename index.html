@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Titan Vault - Account Portal</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bgNude: '#FBECE1',
+            cardCream: '#FAF5EE',
+            cardBorder: 'rgba(13, 51, 29, 0.08)',
+            forest: '#0D331D',
+            forestHover: '#134729',
+            forestDark: '#071F11',
+            mutedText: '#7A8C80',
+            bronzeBg: '#EEDCD0',
+            bronzeText: '#8A5237',
+            activeBg: '#E3EBDC',
+            activeText: '#3B6B2B',
+            softBorder: '#E8DED5'
+          },
+          fontFamily: {
+            serif: ['Newsreader', 'serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+    import { getDatabase, ref, set, get, onValue, update, push, remove } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDglPYCIZLTbTOMl7cZvZ_GwPeKzacAfhw",
+      authDomain: "vee-fxx.firebaseapp.com",
+      databaseURL: "https://vee-fxx-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "vee-fxx",
+      storageBucket: "vee-fxx.firebasestorage.app",
+      messagingSenderId: "924394563283",
+      appId: "1:924394563283:web:cfd15221909ad761f39626",
+      measurementId: "G-XSSW65TWEE"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const rtdb = getDatabase(app);
+    const googleProvider = new GoogleAuthProvider();
+
+    window.firebaseAuth = auth;
+    window.firebaseDb = rtdb;
+    window.googleProvider = googleProvider;
+    window.rtdbMethods = { ref, set, get, onValue, update, push, remove };
+    window.fbAuthMethods = {
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    };
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        window.listenToUserData(user);
+      } else {
+        document.getElementById('portal-section').classList.add('hidden');
+        document.getElementById('auth-section').classList.remove('hidden');
+      }
+    });
+  </script>
+
+  <style>
+    body {
+      background-color: #FBECE1;
+      color: #0D331D;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    .glass-toast {
+      background: rgba(250, 245, 238, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(13, 51, 29, 0.12);
+      box-shadow: 0 8px 32px 0 rgba(13, 51, 29, 0.08);
+    }
+
+    .plan-card-unselected {
+      background: #FAF5EE;
+      color: #0D331D;
+      border: 1px solid rgba(13, 51, 29, 0.08);
+      border-radius: 20px;
+      transition: all 0.25s ease;
+    }
+
+    .plan-card-selected {
+      background: #0D331D !important;
+      color: #FAF5EE !important;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 20px;
+      box-shadow: 0 10px 25px -5px rgba(13, 51, 29, 0.3);
+      transition: all 0.25s ease;
+    }
+    .plan-card-selected .plan-title,
+    .plan-card-selected .plan-price,
+    .plan-card-selected .plan-desc,
+    .plan-card-selected li {
+      color: #FAF5EE !important;
+    }
+
+    .glass-card {
+      background: #FAF5EE;
+      border: 1px solid rgba(13, 51, 29, 0.08);
+      border-radius: 20px;
+    }
+
+    .input-field {
+      background: #FAF5EE;
+      border: 1px solid rgba(13, 51, 29, 0.15);
+      border-radius: 12px;
+      color: #0D331D;
+      transition: all 0.2s ease;
+    }
+
+    .input-field:focus {
+      outline: none;
+      border-color: #0D331D;
+      box-shadow: 0 0 0 3px rgba(13, 51, 29, 0.08);
+    }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #FAF5EE;
+      transition: all 0.25s ease;
+    }
+    .glass-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    .payment-sub-card {
+      background: #FAF5EE;
+      border: 1px solid rgba(13, 51, 29, 0.1);
+      border-radius: 16px;
+      padding: 16px;
+      transition: all 0.2s ease;
+    }
+
+    .modal-backdrop {
+      background: rgba(13, 51, 29, 0.4);
+      backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- AUTH CONTAINER -->
+  <div id="auth-section" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-sm bg-cardCream rounded-[24px] p-6 sm:p-8 border border-cardBorder shadow-lg">
+      <div id="login-box" class="space-y-5">
+        <div>
+          <h2 class="font-serif text-2xl sm:text-3xl font-normal text-forest mb-1">Welcome back</h2>
+          <p class="text-xs sm:text-sm text-mutedText">Log in to your account.</p>
+        </div>
+
+        <button onclick="handleGoogleSignIn()" class="w-full py-2.5 px-4 rounded-xl border border-cardBorder bg-white hover:bg-slate-50 transition flex items-center justify-center gap-2.5 text-xs sm:text-sm font-medium text-forest shadow-sm">
+          Continue with Google
+        </button>
+
+        <div class="flex items-center my-3">
+          <div class="flex-1 border-t border-cardBorder"></div>
+          <span class="px-3 text-[11px] text-mutedText uppercase tracking-wider">Or</span>
+          <div class="flex-1 border-t border-cardBorder"></div>
+        </div>
+
+        <form onsubmit="handleEmailLogin(event)" class="space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-forest uppercase tracking-wider mb-1.5">Email</label>
+            <input type="email" id="login-email" required class="w-full px-3.5 py-2.5 input-field text-xs sm:text-sm" placeholder="you@example.com">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-forest uppercase tracking-wider mb-1.5">Password</label>
+            <input type="password" id="login-password" required class="w-full px-3.5 py-2.5 input-field text-xs sm:text-sm" placeholder="••••••••">
+          </div>
+          <button type="submit" class="w-full py-3 px-4 bg-forest hover:bg-forestHover text-white font-medium text-xs sm:text-sm rounded-xl transition shadow-sm">
+            Sign In
+          </button>
+        </form>
+
+        <p class="text-xs text-center text-mutedText pt-2">
+          Don't have an account? <a href="#" onclick="toggleAuthMode('register')" class="text-forest font-semibold underline">Create account</a>
+        </p>
+      </div>
+
+      <div id="register-box" class="space-y-5 hidden">
+        <div>
+          <h2 class="font-serif text-2xl sm:text-3xl font-normal text-forest mb-1">Create account</h2>
+          <p class="text-xs sm:text-sm text-mutedText">Sign up to get started.</p>
+        </div>
+
+        <button onclick="handleGoogleSignIn()" class="w-full py-2.5 px-4 rounded-xl border border-cardBorder bg-white hover:bg-slate-50 transition flex items-center justify-center gap-2.5 text-xs sm:text-sm font-medium text-forest shadow-sm">
+          Continue with Google
+        </button>
+
+        <div class="flex items-center my-3">
+          <div class="flex-1 border-t border-cardBorder"></div>
+          <span class="px-3 text-[11px] text-mutedText uppercase tracking-wider">Or</span>
+          <div class="flex-1 border-t border-cardBorder"></div>
+        </div>
+
+        <form onsubmit="handleEmailRegister(event)" class="space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-forest uppercase tracking-wider mb-1.5">Full Name</label>
+            <input type="text" id="register-name" required class="w-full px-3.5 py-2.5 input-field text-xs sm:text-sm" placeholder="Venom Bonaparte">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-forest uppercase tracking-wider mb-1.5">Email</label>
+            <input type="email" id="register-email" required class="w-full px-3.5 py-2.5 input-field text-xs sm:text-sm" placeholder="you@example.com">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-forest uppercase tracking-wider mb-1.5">Password</label>
+            <input type="password" id="register-password" required class="w-full px-3.5 py-2.5 input-field text-xs sm:text-sm" placeholder="••••••••">
+          </div>
+          <button type="submit" class="w-full py-3 px-4 bg-forest hover:bg-forestHover text-white font-medium text-xs sm:text-sm rounded-xl transition shadow-sm">
+            Register Account
+          </button>
+        </form>
+
+        <p class="text-xs text-center text-mutedText pt-2">
+          Already have an account? <a href="#" onclick="toggleAuthMode('login')" class="text-forest font-semibold underline">Sign in</a>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- POST-LOGIN USER PORTAL -->
+  <div id="portal-section" class="hidden min-h-screen flex flex-col w-full">
+    <header class="bg-forest text-white px-4 py-4 sm:px-8">
+      <div class="max-w-xl mx-auto flex flex-col gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-full bg-[#EEDCD0] flex items-center justify-center font-serif text-[#8A5237] font-bold text-lg">T</div>
+          <span class="font-serif text-xl tracking-wider font-semibold">TITAN</span>
+        </div>
+
+        <div class="flex items-center gap-2 pt-1 flex-wrap">
+          <button onclick="handleSignOut()" class="glass-btn px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 mr-1">Sign out</button>
+          <button onclick="switchTab('account')" id="nav-account" class="px-4 py-1.5 rounded-full text-xs font-medium bg-[#1F4A30] text-white transition">My account</button>
+          <button onclick="switchTab('plans')" id="nav-plans" class="px-4 py-1.5 rounded-full text-xs font-medium text-emerald-100 hover:bg-[#1F4A30]/60 transition">Plans & Payment</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-4 py-6 sm:px-6">
+      <div class="max-w-xl mx-auto space-y-6">
+
+        <!-- TAB 1: ACCOUNT -->
+        <div id="tab-content-account" class="space-y-6">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-widest text-mutedText mb-1">MY ACCOUNT</div>
+            <h1 class="font-serif text-3xl sm:text-4xl text-forest font-medium" id="display-user-name">Loading...</h1>
+            <div class="flex items-center gap-2 mt-3">
+              <span id="display-user-plan" class="px-3 py-1 rounded-full text-xs font-semibold bg-bronzeBg text-bronzeText uppercase tracking-wider">BRONZE</span>
+              <span id="display-user-status" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Payment Pending</span>
+            </div>
+
+            <div id="payment-pending-alert" class="mt-4 p-4 rounded-2xl bg-[#FAF5EE] border border-[#E8DED5] text-xs text-forest space-y-2">
+              <div class="font-semibold" id="banner-status-text">Your plan is waiting for payment confirmation. It becomes active as soon as your payment is confirmed.</div>
+              <button onclick="switchTab('plans')" class="mt-2 px-3.5 py-1.5 rounded-full bg-forest text-white font-medium text-[11px]">Submit Payment Reference</button>
+            </div>
+
+            <button onclick="switchTab('plans')" class="mt-4 px-4 py-2 rounded-2xl border border-cardBorder bg-cardCream text-forest text-xs font-medium hover:bg-stone-200/50 transition">Change plan</button>
+          </div>
+
+          <div class="space-y-4">
+            <div class="glass-card p-5">
+              <div class="text-[10px] font-bold uppercase tracking-widest text-mutedText mb-2">CURRENT PLAN</div>
+              <div class="font-serif text-2xl text-forest font-normal" id="card-plan-name">Bronze</div>
+              <div class="text-xs text-mutedText mt-1" id="card-plan-price">$100 per month</div>
+            </div>
+            <div class="glass-card p-5">
+              <div class="text-[10px] font-bold uppercase tracking-widest text-mutedText mb-2">STARTED</div>
+              <div class="font-serif text-2xl text-forest font-normal" id="card-started-date">Pending</div>
+            </div>
+            <div class="glass-card p-5">
+              <div class="text-[10px] font-bold uppercase tracking-widest text-mutedText mb-2">NEXT RENEWAL</div>
+              <div class="font-serif text-2xl text-forest font-normal" id="card-renewal-date">Pending</div>
+            </div>
+          </div>
+
+          <div class="pt-2 space-y-4">
+            <h2 class="font-serif text-2xl font-normal text-forest">Broker accounts</h2>
+            <p class="text-xs text-mutedText leading-relaxed">Add the MT4 or MT5 account the XAUUSD bot should trade, then start and stop the bot here.</p>
+            <button onclick="openAddAccountModal()" class="px-4 py-2.5 rounded-full bg-forest text-white text-xs font-medium hover:bg-forestHover transition flex items-center gap-2 shadow-sm">Add account</button>
+            <div id="broker-accounts-container" class="space-y-4"></div>
+          </div>
+
+          <div class="pt-2 space-y-3">
+            <h2 class="font-serif text-2xl font-normal text-forest">Payment history</h2>
+            <div id="payment-history-container" class="glass-card p-5 text-xs text-mutedText space-y-2">No payments recorded yet.</div>
+          </div>
+
+          <div class="pt-2 space-y-4">
+            <h2 class="font-serif text-2xl font-normal text-forest">Account details</h2>
+            <div class="glass-card p-6 space-y-4">
+              <form onsubmit="handleSaveAccountDetails(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-forest mb-1.5">Account name</label>
+                  <input type="text" id="acc-name" class="w-full px-4 py-2.5 input-field text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-forest mb-1.5">Contact name</label>
+                  <input type="text" id="contact-name" class="w-full px-4 py-2.5 input-field text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-forest mb-1.5">Phone</label>
+                  <input type="tel" id="acc-phone" class="w-full px-4 py-2.5 input-field text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-forest mb-1.5">Email</label>
+                  <input type="email" id="acc-email" class="w-full px-4 py-2.5 input-field text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-forest mb-1.5">TID / Payment Proof Notes</label>
+                  <textarea id="acc-notes" rows="3" class="w-full px-4 py-2.5 input-field text-xs" placeholder="Transaction TID or payment confirmation reference"></textarea>
+                </div>
+                <button type="submit" class="px-5 py-2.5 rounded-full bg-forest hover:bg-forestHover text-white text-xs font-medium transition shadow-sm">Save details</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: PLANS & PAYMENT -->
+        <div id="tab-content-plans" class="space-y-6 hidden">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-widest text-mutedText mb-1">SUBSCRIPTIONS</div>
+            <h1 class="font-serif text-3xl sm:text-4xl text-forest font-medium">Choose your plan</h1>
+            <p class="text-xs text-mutedText mt-1">Pick the plan that fits your book of client accounts. You can move up or down at any time.</p>
+          </div>
+
+          <div class="space-y-4">
+            <div id="plan-card-pro" onclick="selectPlan('pro')" class="plan-card-unselected p-6 space-y-4 relative cursor-pointer">
+              <div class="flex items-center justify-between">
+                <div class="plan-title font-serif text-2xl sm:text-3xl font-normal tracking-wide">PRO</div>
+                <div id="check-pro" class="w-6 h-6 rounded-full bg-[#D49E82] text-white flex items-center justify-center hidden">✓</div>
+              </div>
+              <div class="plan-price text-3xl font-serif font-normal">$50 <span class="text-xs font-sans text-mutedText">/month</span></div>
+              <p class="plan-desc text-xs text-mutedText">Start running the XAUUSD bot on 1 broker account.</p>
+            </div>
+
+            <div id="plan-card-bronze" onclick="selectPlan('bronze')" class="plan-card-selected p-6 space-y-4 relative cursor-pointer">
+              <div class="flex items-center justify-between">
+                <div class="plan-title font-serif text-2xl sm:text-3xl font-normal tracking-wide">BRONZE</div>
+                <div id="check-bronze" class="w-6 h-6 rounded-full bg-[#D49E82] text-white flex items-center justify-center">✓</div>
+              </div>
+              <div class="plan-price text-3xl font-serif font-normal">$100 <span class="text-xs font-sans text-mutedText">/month</span></div>
+              <p class="plan-desc text-xs text-mutedText">Ideal for managing up to 3 client accounts under one setup.</p>
+            </div>
+
+            <div id="plan-card-platinum" onclick="selectPlan('platinum')" class="plan-card-unselected p-6 space-y-4 relative cursor-pointer">
+              <div class="flex items-center justify-between">
+                <div class="plan-title font-serif text-2xl sm:text-3xl font-normal tracking-wide">PLATINUM</div>
+                <div id="check-platinum" class="w-6 h-6 rounded-full bg-[#D49E82] text-white flex items-center justify-center hidden">✓</div>
+              </div>
+              <div class="plan-price text-3xl font-serif font-normal">$250 <span class="text-xs font-sans text-mutedText">/month</span></div>
+              <p class="plan-desc text-xs text-mutedText">For traders who want unlimited accounts under the bot.</p>
+            </div>
+          </div>
+
+          <div class="glass-card p-6 space-y-4 mt-6">
+            <h3 class="font-serif text-2xl text-forest font-normal">How to pay</h3>
+            <p class="text-xs text-mutedText leading-relaxed">Enter your mobile money number and contact name below, then click submit to trigger the payment prompt.</p>
+
+            <div class="payment-sub-card space-y-1">
+              <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-mutedText">
+                <span>MTN MOBILE MONEY</span>
+                <button onclick="copyToClipboard('0788087502')" class="text-forest underline font-semibold text-[11px] cursor-pointer">Copy</button>
+              </div>
+              <div class="text-base font-serif font-semibold text-forest">0788087502</div>
+              <div class="text-xs text-mutedText">Nakasiita Shakirah</div>
+            </div>
+
+            <div class="payment-sub-card space-y-1">
+              <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-mutedText">
+                <span>AIRTEL MONEY</span>
+                <button onclick="copyToClipboard('0743453912')" class="text-forest underline font-semibold text-[11px] cursor-pointer">Copy</button>
+              </div>
+              <div class="text-base font-serif font-semibold text-forest">0743453912</div>
+              <div class="text-xs text-mutedText">Nakalema Sumayah</div>
+            </div>
+
+            <div class="payment-sub-card space-y-1">
+              <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-mutedText">
+                <span>BINANCE — USDT (TRC20)</span>
+                <button onclick="copyToClipboard('TBghDNeXQ6sh6g3moaFvt5cPDx2DUEqtYz')" class="text-forest underline font-semibold text-[11px] cursor-pointer">Copy</button>
+              </div>
+              <div class="text-xs font-mono font-semibold text-forest break-all">TBghDNeXQ6sh6g3moaFvt5cPDx2DUEqtYz</div>
+              <div class="text-xs text-mutedText">USDT TRC20 wallet</div>
+            </div>
+
+            <div class="pt-4 space-y-3 border-t border-cardBorder">
+              <h4 class="font-serif text-lg font-semibold text-forest">Submit Payment Confirmation Details</h4>
+
+              <div>
+                <label class="block text-xs font-semibold text-forest mb-1">Payment Method Used</label>
+                <select id="pay-method-select" onchange="togglePayMethodInput()" class="w-full px-3.5 py-2.5 input-field text-xs bg-cardCream">
+                  <option value="phone">Mobile Money Phone Number</option>
+                  <option value="binance">Binance Account / Wallet Email</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-forest mb-1" id="pay-sender-label">Sender Phone Number</label>
+                <input type="text" id="pay-sender-identifier" required class="w-full px-3.5 py-2.5 input-field text-xs" placeholder="e.g. 0780000000">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-forest mb-1">Contact Name</label>
+                <input type="text" id="pay-contact-name" required class="w-full px-3.5 py-2.5 input-field text-xs" placeholder="Your full name">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-forest mb-1">Transaction ID (TID) / Confirmation Ref</label>
+                <input type="text" id="pay-tid-ref" class="w-full px-3.5 py-2.5 input-field text-xs" placeholder="Generated automatically on Mobile Money">
+              </div>
+
+              <button id="plan-checkout-btn" onclick="submitSubscriptionRequest()" class="w-full py-3 px-4 rounded-full bg-forest hover:bg-forestHover text-white text-xs font-medium transition shadow-sm mt-2">
+                Submit Payment for Bronze — $100
+              </button>
+
+              <br><br>
+              <a href="https://wa.me/256743453912" style="background-color: #25D366" class="block text-center w-full py-3 px-4 rounded-full text-white text-xs font-medium transition shadow-sm mt-2">
+                Submit Sreenshot via whatsapp
+              </a>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- BROKER MODAL -->
+  <div id="broker-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden">
+    <div class="bg-cardCream rounded-[24px] p-6 sm:p-8 w-full max-w-lg border border-cardBorder shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="font-serif text-2xl text-forest font-normal" id="broker-modal-title">Edit broker account</h3>
+        <button onclick="closeBrokerModal()" class="text-mutedText hover:text-forest text-xl font-bold px-2">×</button>
+      </div>
+      <form onsubmit="handleSaveBrokerModal(event)" class="space-y-4">
+        <input type="hidden" id="modal-account-id">
+        <div><label class="block text-xs font-semibold text-forest mb-1.5">Account name</label><input type="text" id="modal-acc-name" required class="w-full px-4 py-2.5 input-field text-xs"></div>
+        <div><label class="block text-xs font-semibold text-forest mb-1.5">Broker</label><input type="text" id="modal-broker" required class="w-full px-4 py-2.5 input-field text-xs"></div>
+        <div><label class="block text-xs font-semibold text-forest mb-1.5">Platform</label><select id="modal-platform" class="w-full px-4 py-2.5 input-field text-xs bg-cardCream"><option value="MT5">MT5</option><option value="MT4">MT4</option></select></div>
+        <div><label class="block text-xs font-semibold text-forest mb-1.5">Server</label><input type="text" id="modal-server" required class="w-full px-4 py-2.5 input-field text-xs"></div>
+        <div><label class="block text-xs font-semibold text-forest mb-1.5">Login / account number</label><input type="text" id="modal-login" required class="w-full px-4 py-2.5 input-field text-xs"></div>
+        <div><label class="block text-xs font-semibold text-forest mb-1.5">Password</label><input type="password" id="modal-password" required class="w-full px-4 py-2.5 input-field text-xs"></div>
+        <div><label class="block text-xs font-semibold text-forest mb-1.5">Notes</label><textarea id="modal-notes" rows="3" class="w-full px-4 py-2.5 input-field text-xs"></textarea></div>
+        <div class="flex items-center gap-3 pt-2">
+          <button type="button" onclick="closeBrokerModal()" class="flex-1 py-3 px-4 rounded-full border border-cardBorder bg-cardCream text-forest text-xs font-medium">Cancel</button>
+          <button type="submit" class="flex-1 py-3 px-4 rounded-full bg-forest text-white text-xs font-medium">Save changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 opacity-0 pointer-events-none transform translate-y-4">
+    <div class="glass-toast rounded-2xl px-4 py-3 flex items-center gap-3 min-w-[240px] max-w-sm">
+      <div id="toast-icon-bg" class="w-6 h-6 rounded-full bg-emerald-800 text-white flex items-center justify-center shrink-0">✓</div>
+      <span id="toast-message" class="text-xs font-medium text-forest leading-snug">Action completed</span>
+    </div>
+  </div>
+
+  <script>
+    const BACKEND_URL = 'https://rukapay.onrender.com/api';
+    const USD_TO_UGX = 3850;
+
+    let currentUserPlan = 'bronze';
+    let currentAccounts = {};
+    let toastTimeout = null;
+    let currentUid = null;
+    let visiblePasswords = {};
+    let masterAccountActive = true;
+
+    function toggleAuthMode(mode) {
+      document.getElementById('login-box').classList.toggle('hidden', mode === 'register');
+      document.getElementById('register-box').classList.toggle('hidden', mode !== 'register');
+    }
+
+    function switchTab(tab) {
+      document.getElementById('tab-content-account').classList.toggle('hidden', tab !== 'account');
+      document.getElementById('tab-content-plans').classList.toggle('hidden', tab !== 'plans');
+      document.getElementById('nav-account').className = tab === 'account'
+        ? "px-4 py-1.5 rounded-full text-xs font-medium bg-[#1F4A30] text-white transition"
+        : "px-4 py-1.5 rounded-full text-xs font-medium text-emerald-100 hover:bg-[#1F4A30]/60 transition";
+      document.getElementById('nav-plans').className = tab === 'plans'
+        ? "px-4 py-1.5 rounded-full text-xs font-medium bg-[#1F4A30] text-white transition"
+        : "px-4 py-1.5 rounded-full text-xs font-medium text-emerald-100 hover:bg-[#1F4A30]/60 transition";
+    }
+
+    function selectPlan(planKey) {
+      currentUserPlan = planKey;
+      const btn = document.getElementById('plan-checkout-btn');
+      ['pro', 'bronze', 'platinum'].forEach((key) => {
+        const card = document.getElementById(`plan-card-${key}`);
+        const badge = document.getElementById(`check-${key}`);
+        const selected = key === planKey;
+        card.className = selected
+          ? "plan-card-selected p-6 space-y-4 relative cursor-pointer"
+          : "plan-card-unselected p-6 space-y-4 relative cursor-pointer";
+        if (badge) badge.classList.toggle('hidden', !selected);
+      });
+
+      const labels = {
+        pro: 'Submit Payment for Pro — $50',
+        bronze: 'Submit Payment for Bronze — $100',
+        platinum: 'Submit Payment for Platinum — $250'
+      };
+      btn.innerText = labels[planKey] || labels.bronze;
+    }
+
+    function togglePayMethodInput() {
+      const method = document.getElementById('pay-method-select').value;
+      const label = document.getElementById('pay-sender-label');
+      const input = document.getElementById('pay-sender-identifier');
+      if (method === 'phone') {
+        label.innerText = 'Sender Phone Number';
+        input.placeholder = 'e.g. 0780000000';
+      } else {
+        label.innerText = 'Sender Binance Wallet / Email';
+        input.placeholder = 'e.g. binance@example.com / Wallet ID';
+      }
+    }
+
+    function copyToClipboard(text) {
+      navigator.clipboard.writeText(text);
+      showToast("Copied to clipboard!");
+    }
+
+    async function submitSubscriptionRequest() {
+      if (!currentUid) return;
+
+      const method = document.getElementById('pay-method-select').value;
+      const sender = document.getElementById('pay-sender-identifier').value.trim();
+      const contact = document.getElementById('pay-contact-name').value.trim();
+      const tidInput = document.getElementById('pay-tid-ref');
+      const btn = document.getElementById('plan-checkout-btn');
+
+      if (!sender || !contact) {
+        showToast("Please fill in your phone number and contact name", false);
+        return;
+      }
+
+      const prices = { pro: 50, bronze: 100, platinum: 250 };
+      const usdAmount = prices[currentUserPlan] || 100;
+      const ugxAmount = usdAmount * USD_TO_UGX;
+
+      if (method === 'binance') {
+        const tid = tidInput.value.trim() || `BINANCE-${Date.now()}`;
+        await window.rtdbMethods.update(window.rtdbMethods.ref(window.firebaseDb, 'users/' + currentUid), {
+          plan: currentUserPlan,
+          status: 'pending',
+          contactName: contact,
+          phone: sender,
+          notes: `TID: ${tid} | Method: binance`
+        });
+        const newPaymentRef = window.rtdbMethods.push(window.rtdbMethods.ref(window.firebaseDb, 'users/' + currentUid + '/payments'));
+        await window.rtdbMethods.set(newPaymentRef, {
+          plan: currentUserPlan,
+          reason: currentUserPlan,
+          usdAmount: usdAmount,
+          ugxAmount: ugxAmount,
+          amount: ugxAmount,
+          date: new Date().toISOString(),
+          status: 'pending',
+          method: 'binance',
+          senderIdentifier: sender,
+          contactName: contact,
+          tid
+        });
+        showToast("Binance reference saved. Awaiting master approval.");
+        switchTab('account');
+        return;
+      }
+
+      const originalText = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = 'Sending Mobile Money prompt...';
+      const senderReferenceKey = sender.replace(/\D/g, '').replace(/^0/, '256');
+      const referenceStorageKey = `rukapay-payment-reference:${currentUid}:${currentUserPlan}:${senderReferenceKey}`;
+
+      try {
+        let reference = sessionStorage.getItem(referenceStorageKey);
+        if (!reference) {
+          reference = `RKP-${crypto.randomUUID()}`;
+          sessionStorage.setItem(referenceStorageKey, reference);
+        }
+
+        const signedInUser = window.firebaseAuth.currentUser;
+        if (!signedInUser) throw new Error('Please sign in again before paying.');
+        const idToken = await signedInUser.getIdToken();
+        const res = await fetch(`${BACKEND_URL}/initiate-payment`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`
+          },
+          body: JSON.stringify({
+            plan: currentUserPlan,
+            phone: sender,
+            contactName: contact,
+            reference
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok && res.status !== 202) {
+          if (res.status < 500) sessionStorage.removeItem(referenceStorageKey);
+          throw new Error(data.message || data.error || 'Failed to initiate payment');
+        }
+
+        const paymentReference = data.partnerReference || data.reference || reference;
+        if (tidInput) tidInput.value = paymentReference;
+        switchTab('account');
+
+        if (data.promptSent) {
+          showToast(`Prompt sent to ${sender}. Ref: ${paymentReference}. Enter your PIN.`);
+        } else if (data.checkoutUrl) {
+          const checkoutUrl = new URL(data.checkoutUrl);
+          if (checkoutUrl.protocol !== 'https:') {
+            throw new Error('The payment provider returned an insecure checkout link.');
+          }
+          window.location.assign(checkoutUrl.href);
+          return;
+        } else {
+          showToast(`Payment is awaiting confirmation. Ref: ${paymentReference}. Do not submit it again.`);
+          checkMobileMoneyPayment(paymentReference, idToken, referenceStorageKey);
+        }
+      } catch (err) {
+        showToast(err.message || 'Failed to initiate payment', false);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = originalText;
+      }
+    }
+
+    async function checkMobileMoneyPayment(reference, idToken, referenceStorageKey) {
+      let lastStatusError = '';
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 30000));
+
+        try {
+          const signedInUser = window.firebaseAuth.currentUser;
+          if (!signedInUser) return;
+          const token = await signedInUser.getIdToken();
+          const res = await fetch(
+            `${BACKEND_URL}/payments/${encodeURIComponent(reference)}`,
+            { headers: { Authorization: `Bearer ${token || idToken}` } }
+          );
+          const data = await res.json();
+
+          if (res.ok && data.status === 'success') {
+            sessionStorage.removeItem(referenceStorageKey);
+            showToast('Payment confirmed. Your plan is active.');
+            return;
+          }
+          if (res.ok && data.status === 'failed') {
+            sessionStorage.removeItem(referenceStorageKey);
+            showToast('Payment was not completed. You can try again.', false);
+            return;
+          }
+          if (!res.ok && res.status !== 502 && res.status !== 503) {
+            showToast(data.error || 'Could not check payment status.', false);
+            return;
+          }
+        } catch (err) {
+          lastStatusError = err.message || 'Could not check payment status.';
+        }
+      }
+
+      showToast(
+        lastStatusError || `Payment is still pending. Check reference ${reference} before retrying.`,
+        false
+      );
+    }
+
+    function showToast(message, isSuccess = true) {
+      const container = document.getElementById('toast-container');
+      document.getElementById('toast-message').innerText = message;
+      document.getElementById('toast-icon-bg').className = isSuccess
+        ? "w-6 h-6 rounded-full bg-emerald-800 text-white flex items-center justify-center shrink-0"
+        : "w-6 h-6 rounded-full bg-stone-600 text-white flex items-center justify-center shrink-0";
+      document.getElementById('toast-icon-bg').innerText = isSuccess ? '✓' : '!';
+
+      container.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+      container.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        container.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+        container.classList.remove('opacity-100', 'translate-y-0');
+      }, 4000);
+    }
+
+    function openAddAccountModal() {
+      const limits = { pro: 1, bronze: 3, platinum: 999999 };
+      const limit = limits[currentUserPlan] || 3;
+      if (Object.keys(currentAccounts).length >= limit) {
+        showToast(`Account limit reached for ${currentUserPlan.toUpperCase()} plan.`, false);
+        return;
+      }
+      document.getElementById('broker-modal-title').innerText = "Add broker account";
+      document.getElementById('modal-account-id').value = "";
+      document.getElementById('modal-acc-name').value = "";
+      document.getElementById('modal-broker').value = "";
+      document.getElementById('modal-platform').value = "MT5";
+      document.getElementById('modal-server').value = "";
+      document.getElementById('modal-login').value = "";
+      document.getElementById('modal-password').value = "";
+      document.getElementById('modal-notes').value = "";
+      document.getElementById('broker-modal').classList.remove('hidden');
+    }
+
+    function openEditAccountModal(accId) {
+      const acc = currentAccounts[accId];
+      if (!acc) return;
+      document.getElementById('broker-modal-title').innerText = "Edit broker account";
+      document.getElementById('modal-account-id').value = accId;
+      document.getElementById('modal-acc-name').value = acc.name || "";
+      document.getElementById('modal-broker').value = acc.broker || "";
+      document.getElementById('modal-platform').value = acc.platform || "MT5";
+      document.getElementById('modal-server').value = acc.server || "";
+      document.getElementById('modal-login').value = acc.login || "";
+      document.getElementById('modal-password').value = acc.password || "";
+      document.getElementById('modal-notes').value = acc.notes || "";
+      document.getElementById('broker-modal').classList.remove('hidden');
+    }
+
+    function closeBrokerModal() {
+      document.getElementById('broker-modal').classList.add('hidden');
+    }
+
+    function handleSaveBrokerModal(e) {
+      e.preventDefault();
+      if (!currentUid) return;
+      const accId = document.getElementById('modal-account-id').value;
+      const accData = {
+        name: document.getElementById('modal-acc-name').value,
+        broker: document.getElementById('modal-broker').value,
+        platform: document.getElementById('modal-platform').value,
+        server: document.getElementById('modal-server').value,
+        login: document.getElementById('modal-login').value,
+        password: document.getElementById('modal-password').value,
+        notes: document.getElementById('modal-notes').value,
+        botRunning: accId && currentAccounts[accId] ? !!currentAccounts[accId].botRunning : false
+      };
+
+      if (accId) {
+        window.rtdbMethods.update(window.rtdbMethods.ref(window.firebaseDb, `users/${currentUid}/accounts/${accId}`), accData);
+        showToast("Broker account updated successfully");
+      } else {
+        const newRef = window.rtdbMethods.push(window.rtdbMethods.ref(window.firebaseDb, `users/${currentUid}/accounts`));
+        window.rtdbMethods.set(newRef, accData);
+        showToast("New broker account added successfully");
+      }
+      closeBrokerModal();
+    }
+
+    function deleteAccount(accId) {
+      if (confirm("Do you confirm to delete this account?")) {
+        window.rtdbMethods.remove(window.rtdbMethods.ref(window.firebaseDb, `users/${currentUid}/accounts/${accId}`))
+          .then(() => showToast("Account deleted successfully"));
+      }
+    }
+
+    function toggleAccountBot(accId, currentState) {
+      if (!currentUid || !masterAccountActive) return;
+      window.rtdbMethods.update(window.rtdbMethods.ref(window.firebaseDb, `users/${currentUid}/accounts/${accId}`), {
+        botRunning: !currentState
+      });
+      showToast(!currentState ? "Bot started for account" : "Bot stopped for account");
+    }
+
+    function toggleAccountPassword(accId) {
+      visiblePasswords[accId] = !visiblePasswords[accId];
+      renderAccountsList(currentAccounts);
+    }
+
+    function handleSaveAccountDetails(e) {
+      e.preventDefault();
+      if (!currentUid) return;
+      window.rtdbMethods.update(window.rtdbMethods.ref(window.firebaseDb, 'users/' + currentUid), {
+        name: document.getElementById('acc-name').value,
+        contactName: document.getElementById('contact-name').value,
+        phone: document.getElementById('acc-phone').value,
+        notes: document.getElementById('acc-notes').value
+      });
+      showToast("Account details updated");
+    }
+
+    window.listenToUserData = function(user) {
+      currentUid = user.uid;
+      document.getElementById('auth-section').classList.add('hidden');
+      document.getElementById('portal-section').classList.remove('hidden');
+
+      const userRef = window.rtdbMethods.ref(window.firebaseDb, 'users/' + user.uid);
+      window.rtdbMethods.onValue(userRef, (snapshot) => {
+        const data = snapshot.val();
+        if (!data) {
+          window.rtdbMethods.set(userRef, {
+            email: user.email,
+            name: user.displayName || user.email.split('@')[0],
+            plan: 'bronze',
+            status: 'pending',
+            createdAt: new Date().toISOString()
+          });
+          return;
+        }
+
+        currentUserPlan = (data.plan || 'bronze').toLowerCase();
+        masterAccountActive = (data.status === 'active');
+
+        document.getElementById('display-user-name').innerText = data.name || user.email;
+        document.getElementById('display-user-plan').innerText = currentUserPlan.toUpperCase();
+        document.getElementById('card-plan-name').innerText = currentUserPlan.toUpperCase();
+
+        document.getElementById('acc-name').value = data.name || "";
+        document.getElementById('contact-name').value = data.contactName || data.name || "";
+        document.getElementById('acc-phone').value = data.phone || "";
+        document.getElementById('acc-email').value = user.email || "";
+        document.getElementById('acc-notes').value = data.notes || "";
+
+        const prices = { pro: '$50 per month', bronze: '$100 per month', platinum: '$250 per month' };
+        document.getElementById('card-plan-price').innerText = prices[currentUserPlan] || '$100 per month';
+
+        const statusElem = document.getElementById('display-user-status');
+        const alertBox = document.getElementById('payment-pending-alert');
+        if (masterAccountActive) {
+          statusElem.className = "px-3 py-1 rounded-full text-xs font-semibold bg-activeBg text-activeText";
+          statusElem.innerText = "Active";
+          alertBox.classList.add('hidden');
+        } else {
+          statusElem.className = "px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800";
+          statusElem.innerText = "Payment Pending / Deactivated";
+          alertBox.classList.remove('hidden');
+        }
+
+        document.getElementById('card-started-date').innerText = data.startedDate ? new Date(data.startedDate).toLocaleString() : "Pending";
+        document.getElementById('card-renewal-date').innerText = data.renewalDate ? new Date(data.renewalDate).toLocaleString() : "Pending";
+
+        currentAccounts = data.accounts || {};
+        renderAccountsList(currentAccounts);
+        renderPaymentHistory(data.payments || {}, currentUserPlan);
+      });
+    };
+
+    function renderAccountsList(accounts) {
+      const container = document.getElementById('broker-accounts-container');
+      container.innerHTML = '';
+      const keys = Object.keys(accounts);
+      if (keys.length === 0) {
+        container.innerHTML = `<div class="glass-card p-5 text-xs text-mutedText">No broker accounts added yet. Click "Add account" above.</div>`;
+        return;
+      }
+
+      keys.forEach((accId) => {
+        const acc = accounts[accId];
+        const isRunning = masterAccountActive && !!acc.botRunning;
+        const showPwd = !!visiblePasswords[accId];
+
+        const card = document.createElement('div');
+        card.className = "glass-card p-6 space-y-4";
+        card.innerHTML = `
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-2">
+              <span class="font-serif text-2xl text-forest font-medium">${acc.name || 'Account'}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#EAE2D8] text-forest">${acc.platform || 'MT5'}</span>
+            </div>
+            <div class="px-3 py-1 rounded-full text-xs font-medium ${isRunning ? 'bg-activeBg text-activeText' : 'bg-[#E8DDD1] text-forest'}">${isRunning ? 'Bot running' : 'Bot stopped'}</div>
+          </div>
+          <div class="text-xs text-mutedText">${acc.broker || 'Broker'} · ${acc.server || 'Server'}</div>
+          <div class="flex items-center gap-4 py-1">
+            <button onclick="openEditAccountModal('${accId}')" class="text-forest/70 hover:text-forest text-xs underline">Edit</button>
+            <button onclick="deleteAccount('${accId}')" class="text-red-700/70 hover:text-red-700 text-xs underline">Delete</button>
+          </div>
+          <div class="space-y-2 pt-2 text-xs">
+            <div><span class="text-mutedText">Login:</span> <span class="font-medium">${acc.login || '--'}</span></div>
+            <div class="flex items-center gap-2">
+              <span class="text-mutedText">Password:</span>
+              <span class="font-medium tracking-widest">${showPwd ? (acc.password || '') : '••••••••'}</span>
+              <button onclick="toggleAccountPassword('${accId}')" class="text-mutedText hover:text-forest underline text-[11px]">${showPwd ? 'Hide' : 'Show'}</button>
+            </div>
+          </div>
+          <div class="pt-3">
+            <button ${!masterAccountActive ? 'disabled' : ''} onclick="toggleAccountBot('${accId}', ${isRunning})" class="px-5 py-2.5 rounded-full ${!masterAccountActive ? 'bg-stone-400 cursor-not-allowed opacity-60' : (isRunning ? 'bg-[#3B1919]' : 'bg-forest')} text-white text-xs font-medium">
+              ${!masterAccountActive ? 'Bot stopped (Inactive)' : (isRunning ? 'Stop bot' : 'Start bot')}
+            </button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function renderPaymentHistory(payments, userCurrentPlan) {
+      const container = document.getElementById('payment-history-container');
+      const keys = Object.keys(payments);
+      if (keys.length === 0) {
+        container.innerHTML = `No payments recorded yet.`;
+        return;
+      }
+
+      const prices = { pro: 50, bronze: 100, platinum: 250 };
+      container.innerHTML = '';
+      keys.forEach((k) => {
+        const p = payments[k];
+        const plan = p.plan || userCurrentPlan || 'bronze';
+        const amount = p.usdAmount || p.amount || prices[plan.toLowerCase()] || 100;
+        const row = document.createElement('div');
+        row.className = "flex items-center justify-between border-b border-cardBorder pb-2 mb-2 last:border-0 last:pb-0 last:mb-0";
+        row.innerHTML = `
+          <div>
+            <div class="font-semibold text-forest uppercase">${plan} — ${p.currency === 'UGX' ? `UGX ${Number(p.ugxAmount || p.amount).toLocaleString()}` : `$${amount}`}</div>
+            <div class="text-[10px] text-mutedText">${new Date(p.date || Date.now()).toLocaleString()}</div>
+            <div class="text-[10px] text-mutedText font-mono mt-0.5">Ref: ${p.partnerReference || p.tid || 'Pending'}</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold ${p.status === 'active' || p.status === 'success' ? 'bg-activeBg text-activeText' : 'bg-amber-100 text-amber-800'}">${p.status || 'pending'}</span>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function handleEmailLogin(e) {
+      e.preventDefault();
+      window.fbAuthMethods.signInWithEmailAndPassword(
+        window.firebaseAuth,
+        document.getElementById('login-email').value,
+        document.getElementById('login-password').value
+      ).catch((err) => showToast(err.message, false));
+    }
+
+    function handleEmailRegister(e) {
+      e.preventDefault();
+      const name = document.getElementById('register-name').value;
+      window.fbAuthMethods.createUserWithEmailAndPassword(
+        window.firebaseAuth,
+        document.getElementById('register-email').value,
+        document.getElementById('register-password').value
+      ).then((cred) => {
+        window.rtdbMethods.set(window.rtdbMethods.ref(window.firebaseDb, 'users/' + cred.user.uid), {
+          name,
+          email: cred.user.email,
+          plan: 'bronze',
+          status: 'pending'
+        });
+      }).catch((err) => showToast(err.message, false));
+    }
+
+    function handleGoogleSignIn() {
+      window.fbAuthMethods.signInWithPopup(window.firebaseAuth, window.googleProvider)
+        .catch((err) => showToast(err.message, false));
+    }
+
+    function handleSignOut() {
+      window.fbAuthMethods.signOut(window.firebaseAuth);
+    }
+  </script>
+</body>
+</html>
