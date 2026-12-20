@@ -14,6 +14,10 @@ res.sendFile(__dirname + '/index.html'));
 app.get('/health', (req, res) => {
   res.status(200).send('OK');
 });
+
+app.post('/obpay/webhook', express.json(), (req, res) => {
+  console.log('Webhook—
+
 // Initialize Firebase Admin once
 if (!admin.apps.length) {
   const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT;
