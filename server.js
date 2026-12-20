@@ -7,7 +7,13 @@ const admin = require('firebase-admin');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.get('/', (req, res) =>
 
+res.sendFile(__dirname + '/index.html'));
+
+app.get('/health', (req, res) => {
+  res.status(200).send('OK');
+});
 // Initialize Firebase Admin once
 if (!admin.apps.length) {
   const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT;
