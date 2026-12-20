@@ -15,8 +15,18 @@ app.get('/health', (req, res) => {
   res.status(200).send('OK');
 });
 
-app.post('/obpay/webhook', express.json(), (req, res) => {
-  console.log('Webhook—
+app.post(
+  '/obpay/webhook',
+  express.json(),
+  (req, res) => {
+    console.log(
+      'Webhook received:',
+      req.body
+    );
+    res.sendStatus(200);
+  }
+);
+
 
 // Initialize Firebase Admin once
 if (!admin.apps.length) {
