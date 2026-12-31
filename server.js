@@ -264,6 +264,7 @@ app.get('/', (req, res) => {
 app.get('/health', (req, res) => {
   res.status(200).json({ ok: true, service: 'obpay-backend' });
 });
+
 app.get('/obpay/webhook', (req, res) => {
   res.status(200).json({
     ok: true,
@@ -271,6 +272,7 @@ app.get('/obpay/webhook', (req, res) => {
     method: 'POST',
   });
 });
+
 app.get('/api/obpay/status', async (req, res) => {
   const user = await authenticateUser(req, res, true);
   if (!user) return;
@@ -312,93 +314,97 @@ app.get('/api/obpay/status', async (req, res) => {
   }
 });
 
-app.post(
-  ['/webhooks/obpay', '/webhooks/obipay'],
-  express.raw({ type: 'application/json' }),
-  async (req, res) => {
-    const signature = req.get('x-obpay-signature') || '';
-    const secret = process.env.OBPAY_WEBHOOK_SECRET || process.env.OBIPAY_WEBHOOK_SECRET;
+const handleObpayWebhook = async (req, res) => {
+  const signature = req.get('x-obpay-signature') || '';
+  const secret = process.env.OBPAY_WEBHOOK_SECRET || process.env.OBIPAY_WEBHOOK_SECRET;
 
-    if (!verifyWebhookSignature(req.body, signature, secret)) {
-      return res.status(401).json({ error: 'Invalid webhook signature' });
-    }
+  if (!verifyWebhookSignature(req.body, signature, secret)) {
+    return res.status(401).json({ error: 'Invalid webhook signature' });
+  }
 
-    let event;
-    try {
-      event = JSON.parse(req.body.toString('utf8'));
-    } catch {
-      return res.status(400).json({ error: 'Invalid JSON payload' });
-    }
+  let event;
+  try {
+    event = JSON.parse(req.body.toString('utf8'));
+  } catch {
+    return res.status(400).json({ error: 'Invalid JSON payload' });
+  }
 
-    if (event.event === 'test.ping') {
+  if (event.event === 'test.ping') {
+    return res.sendStatus(204);
+  }
+
+  const reference = event.data?.reference;
+  if (
+    typeof reference !== 'string' ||
+    !isValidReference(reference) ||
+    !['collection', 'payout'].includes(event.data?.type)
+  ) {
+    return res.status(400).json({ error: 'Invalid payment webhook payload' });
+  }
+
+  const eventId = crypto.createHash('sha256').update(req.body).digest('hex');
+  const eventRef = db.collection('obipay_events').doc(eventId);
+
+  try {
+    const existing = await eventRef.get();
+    if (existing.data()?.processedAt) {
       return res.sendStatus(204);
     }
 
-    const reference = event.data?.reference;
-    if (
-      typeof reference !== 'string' ||
-      !isValidReference(reference) ||
-      !['collection', 'payout'].includes(event.data?.type)
-    ) {
-      return res.status(400).json({ error: 'Invalid payment webhook payload' });
-    }
+    await eventRef.set(
+      {
+        event: event.event || null,
+        reference,
+        receivedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
 
-    const eventId = crypto.createHash('sha256').update(req.body).digest('hex');
-    const eventRef = db.collection('obipay_events').doc(eventId);
-
-    try {
-      const existing = await eventRef.get();
-      if (existing.data()?.processedAt) {
-        return res.sendStatus(204);
+    if (event.data.type === 'collection') {
+      await verifyAndApplyPayment(reference);
+    } else {
+      const payoutRef = db.collection('payouts').doc(reference);
+      const payoutSnapshot = await payoutRef.get();
+      if (!payoutSnapshot.exists) {
+        throw new Error('Payout reference was not found');
       }
-
-      await eventRef.set(
+      const payout = payoutSnapshot.data();
+      const providerPayout = await getProviderTransaction(reference);
+      if (
+        providerPayout.reference !== reference ||
+        providerPayout.type !== 'payout' ||
+        Number(providerPayout.amount) !== Number(payout.amount) ||
+        String(providerPayout.currency).toUpperCase() !== payout.currency
+      ) {
+        throw new Error('Verified payout does not match the saved payout');
+      }
+      await payoutRef.set(
         {
-          event: event.event || null,
-          reference,
-          receivedAt: admin.firestore.FieldValue.serverTimestamp(),
+          status: providerPayout.status,
+          verifiedTransaction: providerPayout,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
       );
-
-      if (event.data.type === 'collection') {
-        await verifyAndApplyPayment(reference);
-      } else {
-        const payoutRef = db.collection('payouts').doc(reference);
-        const payoutSnapshot = await payoutRef.get();
-        if (!payoutSnapshot.exists) {
-          throw new Error('Payout reference was not found');
-        }
-        const payout = payoutSnapshot.data();
-        const providerPayout = await getProviderTransaction(reference);
-        if (
-          providerPayout.reference !== reference ||
-          providerPayout.type !== 'payout' ||
-          Number(providerPayout.amount) !== Number(payout.amount) ||
-          String(providerPayout.currency).toUpperCase() !== payout.currency
-        ) {
-          throw new Error('Verified payout does not match the saved payout');
-        }
-        await payoutRef.set(
-          {
-            status: providerPayout.status,
-            verifiedTransaction: providerPayout,
-            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
-      }
-
-      await eventRef.set(
-        { processedAt: admin.firestore.FieldValue.serverTimestamp() },
-        { merge: true }
-      );
-      return res.sendStatus(204);
-    } catch (error) {
-      console.error('Webhook processing error:', error.message);
-      return res.status(503).json({ error: 'Webhook processing will be retried' });
     }
+
+    await eventRef.set(
+      { processedAt: admin.firestore.FieldValue.serverTimestamp() },
+      { merge: true }
+    );
+    return res.sendStatus(204);
+  } catch (error) {
+    console.error('Webhook processing error:', error.message);
+    return res.status(503).json({ error: 'Webhook processing will be retried' });
   }
+};
+
+const obpayWebhookBodyParser = express.raw({ type: 'application/json' });
+app.post('/obpay/webhook', obpayWebhookBodyParser, handleObpayWebhook);
+app.post(
+  ['/webhooks/obpay', '/webhooks/obipay'],
+  obpayWebhookBodyParser,
+  handleObpayWebhook
 );
 
 app.use(express.json());
