@@ -264,7 +264,13 @@ app.get('/', (req, res) => {
 app.get('/health', (req, res) => {
   res.status(200).json({ ok: true, service: 'obpay-backend' });
 });
-
+app.get('/obpay/webhook', (req, res) => {
+  res.status(200).json({
+    ok: true,
+    service: 'obpay-webhook',
+    method: 'POST',
+  });
+});
 app.get('/api/obpay/status', async (req, res) => {
   const user = await authenticateUser(req, res, true);
   if (!user) return;
