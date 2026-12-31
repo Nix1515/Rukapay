@@ -1523,12 +1523,12 @@
 
               <div>
                 <label class="block text-xs font-semibold text-forest mb-1" id="pay-sender-label">Sender Phone Number</label>
-                <input type="text" id="pay-sender-identifier" required class="w-full px-3.5 py-2.5 input-field text-xs" placeholder="e.g. 0780000000">
+                <input type="tel" id="pay-sender-identifier" required class="w-full px-3.5 py-2.5 input-field text-xs" placeholder="e.g. +256 780 000 000">
               </div>
 
               <div>
-                <label class="block text-xs font-semibold text-forest mb-1">Contact Name</label>
-                <input type="text" id="pay-contact-name" required class="w-full px-3.5 py-2.5 input-field text-xs" placeholder="Your full name">
+                <label class="block text-xs font-semibold text-forest mb-1">Payer's full name</label>
+                <input type="text" id="pay-contact-name" required class="w-full px-3.5 py-2.5 input-field text-xs" placeholder="Name registered to the mobile-money wallet">
               </div>
 
               <div>
@@ -1593,6 +1593,15 @@
     const BACKEND_URL = 'https://syncbeats.space/api';
     const USD_TO_UGX = 3850;
 
+    function normalizeUgandaPhoneInput(value) {
+      const digits = String(value || '').replace(/\D/g, '');
+      const normalized = digits.startsWith('0') ? `256${digits.slice(1)}` : digits;
+      if (!/^2567\d{8}$/.test(normalized)) {
+        throw new Error('Enter a valid Uganda mobile number, such as +256 780 000 000.');
+      }
+      return normalized;
+    }
+
     let currentUserPlan = 'bronze';
     let currentAccounts = {};
     let toastTimeout = null;
@@ -1649,7 +1658,7 @@
       const input = document.getElementById('pay-sender-identifier');
       if (method === 'phone') {
         label.innerText = 'Sender Phone Number';
-        input.placeholder = 'e.g. 0780000000';
+        input.placeholder = 'e.g. +256 780 000 000';
       } else {
         label.innerText = 'Sender Binance Wallet / Email';
         input.placeholder = 'e.g. binance@example.com / Wallet ID';
@@ -1710,10 +1719,12 @@
       const originalText = btn.innerText;
       btn.disabled = true;
       btn.innerText = 'Sending Mobile Money prompt...';
-      const senderReferenceKey = sender.replace(/\D/g, '').replace(/^0/, '256');
-      const referenceStorageKey = `rukapay-payment-reference:${currentUid}:${currentUserPlan}:${senderReferenceKey}`;
 
       try {
+        const normalizedPhone = normalizeUgandaPhoneInput(sender);
+        document.getElementById('pay-sender-identifier').value = `+${normalizedPhone}`;
+        const senderReferenceKey = normalizedPhone;
+        const referenceStorageKey = `rukapay-payment-reference:${currentUid}:${currentUserPlan}:${senderReferenceKey}`;
         let reference = sessionStorage.getItem(referenceStorageKey);
         if (!reference) {
           reference = `RKP-${crypto.randomUUID()}`;
@@ -1731,7 +1742,7 @@
           },
           body: JSON.stringify({
             plan: currentUserPlan,
-            phone: sender,
+            phone: normalizedPhone,
             contactName: contact,
             reference
           })
@@ -1748,7 +1759,7 @@
         switchTab('account');
 
         if (data.promptSent) {
-          showToast(`Prompt sent to ${sender}. Ref: ${paymentReference}. Enter your PIN.`);
+          showToast(`Prompt sent to +${normalizedPhone}. Ref: ${paymentReference}. Enter your PIN.`);
         } else if (data.checkoutUrl) {
           const checkoutUrl = new URL(data.checkoutUrl);
           if (checkoutUrl.protocol !== 'https:') {
