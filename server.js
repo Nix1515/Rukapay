@@ -65,6 +65,21 @@ function normalizeUgandaPhone(value) {
   return /^2567\d{8}$/.test(normalized) ? normalized : null;
 }
 
+function getCollectionCooldownExpiry(providerResponse, now = Date.now()) {
+  const value = providerResponse?.blocked_until;
+  const timestamp =
+    typeof value === 'number'
+      ? value < 1e12
+        ? value * 1000
+        : value
+      : Date.parse(value);
+
+  if (Number.isFinite(timestamp) && timestamp > now) {
+    return new Date(timestamp);
+  }
+  return new Date(now + 24 * 60 * 60 * 1000);
+}
+
 function isValidReference(reference) {
   return (
     typeof reference === 'string' &&
@@ -250,6 +265,47 @@ app.get('/health', (req, res) => {
   res.status(200).json({ ok: true, service: 'obpay-backend' });
 });
 
+app.get('/api/obpay/status', async (req, res) => {
+  const user = await authenticateUser(req, res, true);
+  if (!user) return;
+
+  let headers;
+  try {
+    headers = providerHeaders();
+  } catch (error) {
+    return res.status(error.status || 503).json({
+      ok: false,
+      configured: false,
+      message: 'ObPay API credentials are not configured on the backend.',
+    });
+  }
+
+  try {
+    const response = await obipayClient.get('/ping', { headers });
+    const result = response.data || {};
+    const live = result.success === true && result.data?.live === true;
+    return res.status(live ? 200 : 502).json({
+      ok: live,
+      configured: true,
+      authenticated: result.success === true,
+      live,
+      message: live
+        ? 'ObPay accepted the configured API key as a live key.'
+        : 'ObPay responded, but did not confirm a live API key.',
+    });
+  } catch (error) {
+    const status = error.response?.status;
+    return res.status(status === 401 || status === 403 ? 502 : 503).json({
+      ok: false,
+      configured: true,
+      authenticated: false,
+      message: status === 401 || status === 403
+        ? 'ObPay rejected the configured API key. Check that the Render secret is the current live key.'
+        : 'Could not verify the ObPay API key. Check provider availability and try again.',
+    });
+  }
+});
+
 app.post(
   '/webhooks/obipay',
   express.raw({ type: 'application/json' }),
@@ -372,6 +428,28 @@ app.post('/api/initiate-payment', async (req, res) => {
     providerHeaders();
   } catch (error) {
     return res.status(error.status || 503).json({ status: 'error', message: error.message });
+  }
+
+  const phoneCooldownRef = db
+    .collection('paymentPhoneCooldowns')
+    .doc(crypto.createHash('sha256').update(phone).digest('hex'));
+  try {
+    const cooldownSnapshot = await phoneCooldownRef.get();
+    const blockedUntil = cooldownSnapshot.data()?.blockedUntil?.toDate?.();
+    if (blockedUntil && blockedUntil.getTime() > Date.now()) {
+      return res.status(429).json({
+        status: 'error',
+        code: 'collection_cooldown',
+        blocked_until: blockedUntil.toISOString(),
+        message: `ObPay has temporarily blocked collections to this number. Try again after ${blockedUntil.toISOString()}.`,
+      });
+    }
+  } catch (error) {
+    console.error('Could not check phone collection cooldown:', error.message);
+    return res.status(503).json({
+      status: 'error',
+      message: "Could not verify this number's payment cooldown; no payment was submitted. Try again later.",
+    });
   }
 
   const usdAmount = PLAN_PRICES_USD[plan];
@@ -574,6 +652,26 @@ app.post('/api/initiate-payment', async (req, res) => {
       );
     } catch (persistError) {
       console.error('Could not record provider result:', persistError.message);
+    }
+
+    if (collectionCooldown) {
+      const blockedUntil = getCollectionCooldownExpiry(providerResponse);
+      try {
+        await phoneCooldownRef.set({
+          blockedUntil: admin.firestore.Timestamp.fromDate(blockedUntil),
+          code: 'collection_cooldown',
+          source: 'obpay',
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      } catch (persistError) {
+        console.error('Could not record phone collection cooldown:', persistError.message);
+        return res.status(503).json({
+          status: 'error',
+          code: 'collection_cooldown',
+          blocked_until: blockedUntil.toISOString(),
+          message: `ObPay reports this number is temporarily blocked. Do not retry before ${blockedUntil.toISOString()}.`,
+        });
+      }
     }
 
     console.error('Collection request failed:', getErrorMessage(error));
