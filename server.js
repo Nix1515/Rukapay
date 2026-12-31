@@ -16,7 +16,7 @@ const DATABASE_URL =
 const WEBHOOK_URL =
   process.env.OBPAY_CALLBACK_URL ||
   process.env.OBIPAY_CALLBACK_URL ||
-  'https://syncbeats.space/webhooks/obpay';
+  'https://syncbeats.space/obpay/webhook';
 
 app.use(cors());
 
