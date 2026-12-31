@@ -7,7 +7,7 @@ const admin = require('firebase-admin');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const OBIPAY_BASE_URL = 'https://obpay.online/api/public/v1';
+const OBPAY_BASE_URL = 'https://obpay.online/api/public/v1';
 const USD_TO_UGX = 3850;
 const PLAN_PRICES_USD = { pro: 50, bronze: 100, platinum: 250 };
 const DATABASE_URL =
@@ -16,7 +16,7 @@ const DATABASE_URL =
 const WEBHOOK_URL =
   process.env.OBPAY_CALLBACK_URL ||
   process.env.OBIPAY_CALLBACK_URL ||
-  'https://syncbeats.space/webhooks/obipay';
+  'https://syncbeats.space/webhooks/obpay';
 
 app.use(cors());
 
@@ -33,14 +33,14 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 const realtimeDb = admin.database();
-const obipayClient = axios.create({
-  baseURL: OBIPAY_BASE_URL,
+const obpayClient = axios.create({
+  baseURL: OBPAY_BASE_URL,
   timeout: 25000,
   headers: { 'Content-Type': 'application/json' },
 });
 
 function providerHeaders() {
-  const apiKey = process.env.OBIPAY_API_KEY || process.env.OBPAY_SECRET_KEY;
+  const apiKey = process.env.OBPAY_SECRET_KEY || process.env.OBIPAY_API_KEY;
   if (!apiKey) {
     const error = new Error('Payment provider credentials are not configured');
     error.status = 503;
@@ -178,7 +178,7 @@ async function updateRealtimePayment(payment, status, providerData) {
 }
 
 async function getProviderTransaction(reference) {
-  const response = await obipayClient.get(
+  const response = await obpayClient.get(
     `/transactions/${encodeURIComponent(reference)}`,
     { headers: providerHeaders() }
   );
@@ -281,7 +281,7 @@ app.get('/api/obpay/status', async (req, res) => {
   }
 
   try {
-    const response = await obipayClient.get('/ping', { headers });
+    const response = await obpayClient.get('/ping', { headers });
     const result = response.data || {};
     const live = result.success === true && result.data?.live === true;
     return res.status(live ? 200 : 502).json({
@@ -307,11 +307,11 @@ app.get('/api/obpay/status', async (req, res) => {
 });
 
 app.post(
-  '/webhooks/obipay',
+  ['/webhooks/obpay', '/webhooks/obipay'],
   express.raw({ type: 'application/json' }),
   async (req, res) => {
     const signature = req.get('x-obpay-signature') || '';
-    const secret = process.env.OBIPAY_WEBHOOK_SECRET || process.env.OBPAY_WEBHOOK_SECRET;
+    const secret = process.env.OBPAY_WEBHOOK_SECRET || process.env.OBIPAY_WEBHOOK_SECRET;
 
     if (!verifyWebhookSignature(req.body, signature, secret)) {
       return res.status(401).json({ error: 'Invalid webhook signature' });
@@ -509,7 +509,7 @@ app.post('/api/initiate-payment', async (req, res) => {
   }
 
   try {
-    const response = await obipayClient.post(
+    const response = await obpayClient.post(
       '/collect',
       {
         amount,
@@ -771,7 +771,7 @@ app.post('/api/payouts', async (req, res) => {
   }
 
   try {
-    const response = await obipayClient.post(
+    const response = await obpayClient.post(
       '/payouts',
       {
         amount,
